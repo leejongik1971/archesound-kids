@@ -1194,33 +1194,52 @@ footer{margin:30px 0 6px;padding-top:18px;border-top:1px solid var(--line)}
   });
 
   /* ---------- 주문 접수 ---------- */
-  /* 주문 알림: work/dongyo-audio/apps_script_order_notify.gs 를
-     구글 웹 앱으로 배포하고 그 /exec 주소를 아래 ORDER_ENDPOINT 에 넣으면
-     주문이 판매자 메일과 구글 시트로 전송됩니다.
-     비워 두면 아무 데도 보내지 않습니다. */
-  var ORDER_ENDPOINT = "";
+  /* 주문 알림: 접수된 주문은 구글 설문지 "동요반주 주문 접수"로 전송됩니다.
+     (구글 로그인이 필요한 Apps Script 웹 앱 대신, 누구나 보낼 수 있는 설문 응답 창구를 씁니다.)
+     설문 응답은 예약 작업이 5분마다 읽어 구글 시트 "동요반주 주문"에 한 줄씩 기록하고
+     leejongik1971@gmail.com 으로 알림 메일을 보냅니다.
+     아래 주소·문항 ID는 그 설문지의 것입니다. 설문지를 새로 만들면 함께 바꿔야 합니다. */
+  var ORDER_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSd99bYY_B4_3ESCIH_H70XX6y8Whss1WauSAMlnixuFm0Q6BQ/formResponse";
+  var ORDER_ENTRY = {
+    no: "entry.1234728882",
+    buyer: "entry.1143914040",
+    email: "entry.384402110",
+    depositor: "entry.767980080",
+    count: "entry.2002847957",
+    items: "entry.1234282836",
+    total: "entry.1578558956",
+    at: "entry.1311875996"
+  };
+
+  // 한국 시간(KST) 표기: 2026-12-14 13:20
+  function kstStamp(d) {
+    var t = new Date(d.getTime() + 9 * 3600 * 1000);
+    function p(x) { return (x < 10 ? "0" : "") + x; }
+    return t.getUTCFullYear() + "-" + p(t.getUTCMonth() + 1) + "-" + p(t.getUTCDate()) +
+      " " + p(t.getUTCHours()) + ":" + p(t.getUTCMinutes());
+  }
 
   function notifySeller(order) {
-    if (!ORDER_ENDPOINT) return;
     try {
-      fetch(ORDER_ENDPOINT, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          order_no: order.no,
-          at: order.at,
-          buyer: order.buyer,
-          email: order.email,
-          depositor: order.depositor,
-          items: order.items,
-          count: order.totals.n,
-          gross: order.totals.gross,
-          discount: order.totals.disc,
-          total: order.totals.total,
-          page: "dongyo-store"
-        })
-      }).catch(function () {});
+      var body = new URLSearchParams();
+      body.append(ORDER_ENTRY.no, order.no);
+      body.append(ORDER_ENTRY.buyer, order.buyer);
+      body.append(ORDER_ENTRY.email, order.email);
+      body.append(ORDER_ENTRY.depositor, order.depositor);
+      body.append(ORDER_ENTRY.count, String(order.items.length));
+      body.append(ORDER_ENTRY.items, JSON.stringify(order.items.map(function (it) {
+        var s = byId[it.id] || {};
+        return {
+          id: it.id,
+          title: it.title,
+          cat: s.cat || "",
+          origKey: it.origKey || "",
+          key: it.key || 0
+        };
+      })));
+      body.append(ORDER_ENTRY.total, String(order.totals.total));
+      body.append(ORDER_ENTRY.at, kstStamp(new Date(order.at)));
+      fetch(ORDER_FORM, { method: "POST", mode: "no-cors", body: body }).catch(function () {});
     } catch (e) {}
   }
 
